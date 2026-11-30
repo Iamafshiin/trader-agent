@@ -1,0 +1,14 @@
+[Unit]
+Description=trader-agent disk usage alert to Bale
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=trader
+WorkingDirectory=/opt/trader-agent
+EnvironmentFile=/etc/trader-agent/env
+ExecStart=/opt/trader-agent/.venv/bin/python -m trader_agent disk-check
+NoNewPrivileges=true
+ProtectSystem=strict
+PrivateTmp=true
