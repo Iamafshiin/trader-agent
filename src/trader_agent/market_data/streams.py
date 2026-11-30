@@ -2,8 +2,9 @@ import asyncio
 import gzip
 import json
 import random
+import re
 import time
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Awaitable, Callable, Iterable, Iterator
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -285,6 +286,24 @@ def read_records(path: Path) -> list[dict[str, Any]]:
     return out
 
 
+HEADER = re.compile(r'\{"recv_ms":(\d+),"channel":"([^"]+)","offset":(\d+|null)(,"seed":true)?')
+
+
+def scan_headers(path: Path) -> Iterator[tuple[int, str, int | None]]:
+    try:
+        with gzip.open(path, "rt", encoding="utf-8") as fh:
+            for line in fh:
+                m = HEADER.match(line)
+                if m is None:
+                    break
+                if m.group(4):
+                    continue
+                offset = None if m.group(3) == "null" else int(m.group(3))
+                yield int(m.group(1)), m.group(2), offset
+    except EOFError:
+        return
+
+
 @dataclass(frozen=True)
 class ChannelReport:
     channel: str
@@ -297,26 +316,23 @@ class ChannelReport:
 
 
 def completeness_report(root: Path, day: str) -> list[ChannelReport]:
-    by_channel: dict[str, list[dict[str, Any]]] = {}
+    by_channel: dict[str, list[tuple[int, int | None]]] = {}
     for kind in STREAM_KINDS:
         path = root / "raw" / "ws" / kind / f"{day}.jsonl.gz"
         if not path.exists():
             continue
-        for rec in read_records(path):
-            if rec.get("seed"):
-                continue
-            by_channel.setdefault(rec["channel"], []).append(rec)
+        for recv_ms, channel, offset in scan_headers(path):
+            by_channel.setdefault(channel, []).append((recv_ms, offset))
     day_start = int(datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=UTC).timestamp() * 1000)
     day_end = day_start + 86_400_000
     reports: list[ChannelReport] = []
     for channel, recs in sorted(by_channel.items()):
-        times = [r["recv_ms"] for r in recs]
+        times = [t for t, _ in recs]
         edges = [day_start, *times, min(day_end, max(times))]
         silence = max(b - a for a, b in zip(edges, edges[1:], strict=False)) / 1000
         gaps = lost = 0
         prev: int | None = None
-        for r in recs:
-            off = r.get("offset")
+        for _, off in recs:
             if off is None:
                 continue
             if prev is not None and off > prev + 1:
