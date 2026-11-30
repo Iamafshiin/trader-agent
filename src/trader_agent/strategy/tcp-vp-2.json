@@ -20,7 +20,7 @@
   "slippage_stop": "0.0020",
   "signal_expiry_s": 300,
   "freshness": {
-    "orderbook_s": null,
+    "orderbook_s": {"BTCIRT": 12, "ETHIRT": 12, "USDTIRT": 279},
     "trades_s": null,
     "candle_grace_s": 60
   },

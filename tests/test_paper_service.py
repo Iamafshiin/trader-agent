@@ -63,6 +63,13 @@ def test_on_message_updates_books_and_trade_buffer(tmp_path: Path) -> None:
     assert [t for t, _, _ in svc.trades["BTCIRT"]] == [200_000_000]
 
 
+def test_orderbook_freshness_bounds_are_per_market(tmp_path: Path) -> None:
+    settings = load_settings(trader_data_dir=tmp_path)
+    svc = PaperService(settings, load_params(), "t")
+    assert svc.bounds["BTCIRT"].orderbook_s == 12
+    assert svc.bounds["USDTIRT"].orderbook_s == 279
+
+
 def test_inputs_fail_closed_without_data(tmp_path: Path) -> None:
     settings = load_settings(trader_data_dir=tmp_path)
     svc = PaperService(settings, load_params(), "t")

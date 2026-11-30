@@ -83,7 +83,12 @@ class PaperService:
         self.root = settings.trader_data_dir
         self.headers = {"User-Agent": settings.nobitex_user_agent}
         self.stream_state = StreamState()
-        self.bounds = FreshnessBounds()
+        limits = (params.raw.get("freshness") or {}).get("orderbook_s") or {}
+        default = FreshnessBounds()
+        self.bounds = {
+            s: FreshnessBounds(orderbook_s=float(limits.get(s, default.orderbook_s)))
+            for s in params.symbols
+        }
         self.books: dict[str, Book] = {}
         self.trades: dict[str, deque[tuple[int, Decimal, Decimal]]] = {
             s: deque() for s in params.symbols
@@ -149,7 +154,7 @@ class PaperService:
                 f"candle_{trend_label}_current": bool(trend_bars)
                 and trend_bars[-1].open_time == last_closed_open(now_s, STEP[trend_res]),
                 "orderbook_fresh": is_fresh(
-                    self.stream_state, f"public:orderbook-{s}", now_ms, self.bounds
+                    self.stream_state, f"public:orderbook-{s}", now_ms, self.bounds[s]
                 ),
                 "book_two_sided": book.bid is not None and book.ask is not None,
             }
